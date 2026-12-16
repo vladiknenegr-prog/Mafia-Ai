@@ -27,21 +27,41 @@ class Game:
         self.flow = self._flow()
 
     # ---------- допоміжне ----------
-    def alive_list(self): return [n for n in ORDER if n in self.alive]
-    def by_role(self, *roles): return [n for n in self.alive_list() if self.role[n] in roles]
+    def alive_list(self):
+        return [n for n in ORDER if n in self.alive]
+
+    def by_role(self, *roles):
+        return [n for n in self.alive_list() if self.role[n] in roles]
 
     def emit(self, kind, text, who=None, secret=False, public=True):
-        self.events.append(dict(id=len(self.events) + 1, day=self.day, phase=self.phase,
-                                kind=kind, who=who, text=text, secret=secret))
+        self.events.append(dict(
+            id=len(self.events) + 1,
+            day=self.day,
+            phase=self.phase,
+            kind=kind,
+            who=who,
+            text=text,
+            secret=secret,
+        ))
         if public and not secret:
             self.public.append(f"{who + ': ' if who else ''}{text}")
 
     async def ask(self, name, task, targets=None, words=80, note=None):
         self.current = name
-        v = dict(name=name, role=self.role[name], private=list(self.private[name]),
-                 phase=self.phase, day=self.day, task=task, alive=self.alive_list(),
-                 dead=[f"{n} ({self.role[n]})" for n in ORDER if n not in self.alive],
-                 history=self.public[-70:], targets=targets, max_words=words, note=note)
+        v = dict(
+            name=name,
+            role=self.role[name],
+            private=list(self.private[name]),
+            phase=self.phase,
+            day=self.day,
+            task=task,
+            alive=self.alive_list(),
+            dead=[f"{n} ({self.role[n]})" for n in ORDER if n not in self.alive],
+            history=self.public[-70:],
+            targets=targets,
+            max_words=words,
+            note=note,
+        )
         try:
             text = await self.prov[name].respond(v)
         except Exception as e:
@@ -51,8 +71,8 @@ class Game:
         text = " ".join(text.split())
         if targets:
             low = text.lower()
-            hits = sorted((low.find(t.lower()), t) for t in targets if t.lower() in low)
-            return hits[0][1] if hits else random.choice(targets)
+            hits = sorted((low.rfind(t.lower()), t) for t in targets if t.lower() in low)
+            return hits[-1][1] if hits else random.choice(targets)
         w = text.split()
         return " ".join(w[:words]) + ("…" if len(w) > words else "")
 
@@ -61,13 +81,19 @@ class Game:
         self.emit("sys", f"{name} вибуває ({how}). Роль: {self.role[name]}.")
 
     def check_win(self):
-        m = len(self.by_role(*MAF)); c = len(self.alive) - m
-        if m == 0: self.winner = "Мирні"
-        elif m >= c: self.winner = "Мафія"
-        else: return False
+        m = len(self.by_role(*MAF))
+        c = len(self.alive) - m
+        if m == 0:
+            self.winner = "Мирні"
+        elif m >= c:
+            self.winner = "Мафія"
+        else:
+            return False
         self.phase = "Кінець гри"
-        self.emit("sys", f"Перемога: {self.winner}! Ролі: " +
-                  ", ".join(f"{n} — {self.role[n]}" for n in ORDER))
+        self.emit(
+            "sys",
+            f"Перемога: {self.winner}! Ролі: " + ", ".join(f"{n} — {self.role[n]}" for n in ORDER),
+        )
         return True
 
     # ---------- перебіг гри ----------
@@ -84,15 +110,21 @@ class Game:
             mafia = sorted(self.by_role(*MAF), key=lambda n: self.role[n] == DON)  # Дон останній
             kill = None
             for m in mafia:
-                note = f"Напарник пропонує вбити: {kill}. Остаточне рішення за Доном." if kill and self.role[m] == DON else None
+                note = (
+                    f"Напарник пропонує вбити: {kill}. Остаточне рішення за Доном."
+                    if kill and self.role[m] == DON
+                    else None
+                )
                 kill = await self.ask(m, "mafia_kill", targets, note=note)
                 self.emit("night", f"{m} ({self.role[m]}) обирає жертву: {kill}.", secret=True)
                 yield
             sh = self.by_role(SHERIFF)
             if sh:
                 s = sh[0]
-                opts = [n for n in self.alive_list() if n != s and n not in self.checked] \
+                opts = (
+                    [n for n in self.alive_list() if n != s and n not in self.checked]
                     or [n for n in self.alive_list() if n != s]
+                )
                 t = await self.ask(s, "check", opts)
                 self.checked.add(t)
                 res = "МАФІЯ" if self.role[t] in MAF else "НЕ мафія"
@@ -113,18 +145,21 @@ class Game:
                 self.eliminate(kill, "убитий вночі")
             else:
                 self.emit("sys", "Цієї ночі ніхто не загинув.")
+            if self.check_win():
+                return
             yield
-            if self.check_win(): return
             # --- ВИСТУПИ ---
             self.phase = "Виступи"
             for n in self.alive_list():
                 t = await self.ask(n, "speech", words=80)
-                self.emit("speech", t, who=n); yield
+                self.emit("speech", t, who=n)
+                yield
             # --- ДИСКУСІЯ ---
             self.phase = "Дискусія"
             for n in self.alive_list():
                 t = await self.ask(n, "discussion", words=50)
-                self.emit("discuss", t, who=n); yield
+                self.emit("discuss", t, who=n)
+                yield
             # --- ГОЛОСУВАННЯ ---
             self.phase = "Голосування"
             cands = self.alive_list()
@@ -135,31 +170,49 @@ class Game:
                     opts = [c for c in cands if c != n]
                     t = await self.ask(n, "vote", opts)
                     votes[t] = votes.get(t, 0) + 1
-                    self.emit("vote", f"{n} голосує проти {t}.", who=n); yield
+                    self.emit("vote", f"{n} голосує проти {t}.", who=n)
+                    yield
                 top = max(votes.values())
                 leaders = [c for c in cands if votes.get(c, 0) == top]
                 self.emit("sys", "Підсумок: " + ", ".join(f"{k} — {v}" for k, v in votes.items()) + ".")
                 if len(leaders) == 1:
-                    out = leaders[0]; break
+                    out = leaders[0]
+                    break
                 if rnd == 1:
                     cands = leaders
                     self.emit("sys", f"Нічия між: {', '.join(leaders)}. Переголосування.")
                 else:
                     self.emit("sys", "Друга нічия: цього дня ніхто не вибуває.")
                 yield
-            if out: self.eliminate(out, "за рішенням голосування")
+            if out:
+                self.eliminate(out, "за рішенням голосування")
+                if self.check_win():
+                    return
             yield
-            if self.check_win(): return
 
     async def step(self):
-        try: await self.flow.__anext__()
-        except StopAsyncIteration: pass
+        try:
+            await self.flow.__anext__()
+        except StopAsyncIteration:
+            pass
 
     def snapshot(self, reveal, since):
         show = reveal or self.winner
-        return dict(gid=self.gid, day=self.day, phase=self.phase, winner=self.winner,
-                    current=self.current, alive_count=len(self.alive),
-                    players=[dict(name=n, alive=n in self.alive, model=MODELS[n],
-                                  role=self.role[n] if (show or n not in self.alive) else None)
-                             for n in ORDER],
-                    events=[e for e in self.events if e["id"] > since and (reveal or not e["secret"])])
+        return dict(
+            gid=self.gid,
+            day=self.day,
+            phase=self.phase,
+            winner=self.winner,
+            current=self.current,
+            alive_count=len(self.alive),
+            players=[
+                dict(
+                    name=n,
+                    alive=n in self.alive,
+                    model=MODELS[n],
+                    role=self.role[n] if (show or n not in self.alive) else None,
+                )
+                for n in ORDER
+            ],
+            events=[e for e in self.events if e["id"] > since and (reveal or not e["secret"])],
+        )
