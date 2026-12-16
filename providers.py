@@ -8,9 +8,9 @@ import os, random, re
 # Назви моделей змінюються — звіряйте з документацією провайдера.
 MODELS = {
     "ChatGPT":  "openrouter:openai/gpt-oss-20b:free",
-    "DeepSeek": "groq:deepseek-r1-distill-llama-70b",
+    "DeepSeek": "openai/gpt-oss-120b",
     "Claude":   "openrouter:anthropic/claude-3.5-haiku",
-    "Qwen":     "groq:qwen/qwen3-32b",
+    "Qwen":     "qwen/qwen3.8-27b",
     "Gemini":   "gemini:gemini-3.5-flash-lite",
     "Grok":     "openrouter:x-ai/grok-3-mini",
     "Mistral":  "mistral:mistral-small-latest",
