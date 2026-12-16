@@ -7,13 +7,13 @@ import os, random, re
 # "stub" або "провайдер:модель". Провайдери: gemini, mistral, groq, openrouter.
 # Назви моделей змінюються — звіряйте з документацією провайдера.
 MODELS = {
-    "ChatGPT":  "stub",   # напр. "openrouter:openai/gpt-oss-20b:free"
-    "DeepSeek": "stub",   # напр. "groq:deepseek-r1-distill-llama-70b"
-    "Claude":   "stub",   # напр. "openrouter:anthropic/claude-3.5-haiku"
-    "Qwen":     "stub",   # напр. "groq:qwen/qwen3-32b"
-    "Gemini":   "stub",   # напр. "gemini:gemini-2.0-flash"
-    "Grok":     "stub",   # напр. "openrouter:x-ai/grok-3-mini"
-    "Mistral":  "stub",   # напр. "mistral:mistral-small-latest"
+    "ChatGPT":  "openrouter:openai/gpt-oss-20b:free",
+    "DeepSeek": "groq:deepseek-r1-distill-llama-70b",
+    "Claude":   "openrouter:anthropic/claude-3.5-haiku",
+    "Qwen":     "groq:qwen/qwen3-32b",
+    "Gemini":   "gemini:gemini-3.5-flash-lite",
+    "Grok":     "openrouter:x-ai/grok-3-mini",
+    "Mistral":  "mistral:mistral-small-latest",
 }
 
 PROVIDERS = {  # усі мають OpenAI-сумісний /chat/completions
