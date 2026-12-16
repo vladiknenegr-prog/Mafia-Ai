@@ -2,25 +2,22 @@
 Щоб замінити модель — змініть один рядок у MODELS."""
 import os, random, re
 
-
-# ====== ЄДИНЕ МІСЦЕ, ДЕ ОБИРАЮТЬ МОДЕЛІ ======
-# "stub" або "провайдер:модель". Провайдери: gemini, mistral, groq, openrouter.
-# Назви моделей змінюються — звіряйте з документацією провайдера.
+# Комбінований склад: Groq + OpenRouter + Gemini
 MODELS = {
     "ChatGPT":  "openrouter:openai/gpt-oss-20b:free",
-    "DeepSeek": "openai/gpt-oss-120b",
+    "DeepSeek": "groq:openai/gpt-oss-120b",
     "Claude":   "openrouter:anthropic/claude-3.5-haiku",
-    "Qwen":     "qwen/qwen3.8-27b",
-    "Gemini":   "gemini:gemini-3.5-flash-lite",
+    "Qwen":     "groq:qwen/qwen3.8-27b",
+    "Gemini":   "gemini:gemini-3.6-flash",
     "Grok":     "openrouter:x-ai/grok-3-mini",
-    "Mistral":  "mistral:mistral-small-latest",
+    "Mistral":  "groq:openai/gpt-oss-20b",
 }
 
 PROVIDERS = {  # усі мають OpenAI-сумісний /chat/completions
-    "gemini":     ("https://generativelanguage.googleapis.com/v1beta/openai", "GEMINI_API_KEY"),
+    "gemini":     ("https://googleapis.com", "GEMINI_API_KEY"),
     "mistral":    ("https://api.mistral.ai/v1", "MISTRAL_API_KEY"),
     "groq":       ("https://api.groq.com/openai/v1", "GROQ_API_KEY"),
-    "openrouter": ("https://openrouter.ai/api/v1", "OPENROUTER_API_KEY"),
+    "openrouter": ("https://openrouter.ai", "OPENROUTER_API_KEY"),
 }
 
 SYSTEM = """Ти граєш у настільну гру «Мафія» з шістьма іншими ШІ. Склад: 2 мафії (одна — Дон), комісар, лікар, 3 мирні.
@@ -81,10 +78,12 @@ class OpenAICompat:
         async with httpx.AsyncClient(timeout=60) as c:
             r = await c.post(f"{self.base}/chat/completions",
                 headers={"Authorization": f"Bearer {key}"},
-                json={"model": self.model, "temperature": 0.9, "max_tokens": 500,
+                json={"model": self.model,
+                      "max_tokens": 1500,
                       "messages": [{"role": "system", "content": SYSTEM},
                                    {"role": "user", "content": build_prompt(v)}]})
-            r.raise_for_status()
+            if r.status_code >= 400:
+                raise RuntimeError(f"HTTP {r.status_code}: {r.text}")
         text = r.json()["choices"][0]["message"]["content"] or ""
         return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
 
