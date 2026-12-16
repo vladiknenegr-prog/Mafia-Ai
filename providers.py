@@ -2,22 +2,22 @@
 Щоб замінити модель — змініть один рядок у MODELS."""
 import os, random, re
 
-# Комбінований склад: Groq + OpenRouter + Gemini
+# 100% безкоштовні моделі across Groq, OpenRouter (:free) та Gemini
 MODELS = {
-    "ChatGPT":  "openrouter:openai/gpt-oss-20b:free",
+    "ChatGPT":  "groq:openai/gpt-oss-20b",
     "DeepSeek": "groq:openai/gpt-oss-120b",
-    "Claude":   "openrouter:anthropic/claude-3.5-haiku",
+    "Claude":   "openrouter:meta/muse-ember-1.1:free",
     "Qwen":     "groq:qwen/qwen3.8-27b",
     "Gemini":   "gemini:gemini-3.6-flash",
-    "Grok":     "openrouter:x-ai/grok-3-mini",
-    "Mistral":  "groq:openai/gpt-oss-20b",
+    "Grok":     "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
+    "Mistral":  "openrouter:z-ai/glm-5.3:free",
 }
 
 PROVIDERS = {  # усі мають OpenAI-сумісний /chat/completions
     "gemini":     ("https://googleapis.com", "GEMINI_API_KEY"),
     "mistral":    ("https://api.mistral.ai/v1", "MISTRAL_API_KEY"),
     "groq":       ("https://api.groq.com/openai/v1", "GROQ_API_KEY"),
-    "openrouter": ("https://openrouter.ai", "OPENROUTER_API_KEY"),
+    "openrouter": ("https://openrouter.ai/api/v1", "OPENROUTER_API_KEY"),
 }
 
 SYSTEM = """Ти граєш у настільну гру «Мафія» з шістьма іншими ШІ. Склад: 2 мафії (одна — Дон), комісар, лікар, 3 мирні.
