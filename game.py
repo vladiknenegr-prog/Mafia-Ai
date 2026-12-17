@@ -5,6 +5,8 @@ from providers import make_provider, StubBot, MODELS
 ORDER = ["ChatGPT", "DeepSeek", "Claude", "Qwen", "Gemini", "Grok", "Mistral"]
 MAFIA, DON, SHERIFF, DOCTOR, CIV = "Мафія", "Дон", "Комісар", "Лікар", "Мирний"
 MAF = {MAFIA, DON}
+LEAKS = ["я лікар", "я комісар", "я мафія", "я дон", "я врятував", "я перевірив",
+         "мій напарник", "моя роль", "я рятував", "я перевіряла", "я лікував"]
 
 
 class Game:
@@ -23,7 +25,10 @@ class Game:
         team = [n for n in ORDER if self.role[n] in MAF]
         for n in team:
             o = [p for p in team if p != n][0]
-            self.private[n].append(f"Твій напарник по мафії: {o} (роль: {self.role[o]}).")
+            self.private[n].append(
+                f"Твій напарник по мафії: {o} (роль: {self.role[o]}). "
+                f"ЦЕ ТАЄМНА ІНФОРМАЦІЯ — НІКОЛИ не називай її публічно."
+            )
         self.flow = self._flow()
 
     # ---------- допоміжне ----------
@@ -36,7 +41,13 @@ class Game:
         if public and not secret:
             self.public.append(f"{who + ': ' if who else ''}{text}")
 
-    async def ask(self, name, task, targets=None, words=80, note=None):
+    def _leak_filter(self, text):
+        low = text.lower()
+        if any(l in low for l in LEAKS):
+            return "Я мирний, доказів не маю. Підозрюю тих, хто мовчить."
+        return text
+
+    async def ask(self, name, task, targets=None, words=60, note=None):
         self.current = name
         v = dict(name=name, role=self.role[name], private=list(self.private[name]),
                  phase=self.phase, day=self.day, task=task, alive=self.alive_list(),
@@ -53,6 +64,7 @@ class Game:
             low = text.lower()
             hits = sorted((low.find(t.lower()), t) for t in targets if t.lower() in low)
             return hits[0][1] if hits else random.choice(targets)
+        text = self._leak_filter(text)
         w = text.split()
         return " ".join(w[:words]) + ("…" if len(w) > words else "")
 
@@ -81,15 +93,14 @@ class Game:
             self.emit("sys", f"Настає ніч {self.day}. Місто засинає.")
             yield
 
-            # ===== ЧАТ МАФІЇ: обговорення жертви =====
+            # ===== ЧАТ МАФІЇ =====
             targets = [n for n in self.alive_list() if self.role[n] not in MAF]
-            mafia = sorted(self.by_role(*MAF), key=lambda n: self.role[n] == DON)  # Дон останній
+            mafia = sorted(self.by_role(*MAF), key=lambda n: self.role[n] == DON)
             kill = None
 
             if len(mafia) > 1 and targets:
                 self.emit("night", f"🌑 Мафіозний чат: {', '.join(mafia)} обговорюють, кого вбити.", secret=True)
                 yield
-                # Кожен мафіозний гравець висловлює пропозицію
                 proposals = []
                 for m in mafia:
                     note = ("Це мафіозний чат. Запропонуй жертву та коротко поясни чому. "
@@ -99,7 +110,6 @@ class Game:
                     self.emit("night", f"💬 {m}: пропонує вбити {prop}.", secret=True)
                     yield
 
-                # Дон бачить усі пропозиції й вирішує остаточно
                 don = next((m for m in mafia if self.role[m] == DON), mafia[-1])
                 props_text = "; ".join(f"{m} → {p}" for m, p in proposals if m != don)
                 note = (f"Це мафіозний чат. Пропозиції напарників: {props_text or 'немає'}. "
@@ -108,7 +118,6 @@ class Game:
                 self.emit("night", f"☠️ Дон {don} вирішує: вбити {kill}.", secret=True)
                 yield
             else:
-                # Один мафія або Дон — просто обирає
                 for m in mafia:
                     if not targets:
                         break
@@ -126,7 +135,7 @@ class Game:
                     t = await self.ask(s, "check", opts)
                     self.checked.add(t)
                     res = "МАФІЯ" if self.role[t] in MAF else "НЕ мафія"
-                    self.private[s].append(f"Ніч {self.day}: ти перевірив {t} — {res}.")
+                    self.private[s].append(f"Ніч {self.day}: ти перевірив {t} — {res}. ЦЕ ТАЄМНО.")
                     self.emit("night", f"🔎 Комісар {s} перевіряє {t}: {res}.", secret=True)
                     yield
 
@@ -135,7 +144,7 @@ class Game:
             saved = None
             if dc:
                 saved = await self.ask(dc[0], "heal", self.alive_list())
-                self.private[dc[0]].append(f"Ніч {self.day}: ти рятував {saved}.")
+                self.private[dc[0]].append(f"Ніч {self.day}: ти рятував {saved}. ЦЕ ТАЄМНО.")
                 self.emit("night", f"🩺 Лікар {dc[0]} рятує {saved}.", secret=True)
                 yield
 
@@ -152,13 +161,13 @@ class Game:
             # --- ВИСТУПИ ---
             self.phase = "Виступи"
             for n in self.alive_list():
-                t = await self.ask(n, "speech", words=30)
+                t = await self.ask(n, "speech", words=60)
                 self.emit("speech", t, who=n); yield
 
             # --- ДИСКУСІЯ ---
             self.phase = "Дискусія"
             for n in self.alive_list():
-                t = await self.ask(n, "discussion", words=30)
+                t = await self.ask(n, "discussion", words=60)
                 self.emit("discuss", t, who=n); yield
 
             # --- ГОЛОСУВАННЯ ---
