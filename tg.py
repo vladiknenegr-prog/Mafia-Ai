@@ -3,7 +3,7 @@ import asyncio, hashlib, os
 from game import Game, ORDER
 
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
-OWNER = os.getenv("OWNER_ID", "")          # Telegram id власника (необов'язково, але бажано)
+OWNER = os.getenv("OWNER_ID", "")
 DELAY = float(os.getenv("MAFIA_DELAY", "3"))
 SECRET = hashlib.sha256(TOKEN.encode()).hexdigest()[:24]
 client = None
@@ -29,24 +29,30 @@ def fmt(e, reveal):
     return f"⚠️ {e['text']}" if reveal else None
 
 async def flush(cid):
-    s = chats[cid]
+    s = chats.get(cid)
+    if not s: return
     while s["sent"] < len(s["game"].events):
         e = s["game"].events[s["sent"]]; s["sent"] += 1
         t = fmt(e, s["reveal"])
         if t: await say(cid, t)
 
 async def do_step(cid):
-    s = chats[cid]
+    s = chats.get(cid)
+    if not s: return
     async with s["lock"]:
         if not s["game"].winner:
             await s["game"].step(); await flush(cid)
 
 async def pump(cid):
-    s = chats[cid]
+    s = chats.get(cid)
+    if not s: return
     while not s["game"].winner:
         await asyncio.sleep(0.5)
         if s["paused"]: continue
-        await do_step(cid)
+        try:
+            await do_step(cid)
+        except Exception as e:
+            print("pump error:", e)
         await asyncio.sleep(DELAY)
 
 async def handle(msg):
@@ -58,8 +64,9 @@ async def handle(msg):
         return await say(cid, "Керувати грою може лише власник бота.")
     s = chats.get(cid)
     if cmd == "/new":
-        if s: s["task"].cancel()
-        s = chats[cid] = dict(game=Game(), paused=False, reveal=s["reveal"] if s else False,
+        reveal = s["reveal"] if s else False
+        if s and s.get("task"): s["task"].cancel()
+        s = chats[cid] = dict(game=Game(), paused=False, reveal=reveal,
                               sent=0, lock=asyncio.Lock())
         s["task"] = asyncio.create_task(pump(cid))
         return await say(cid, "Нова гра. Ролі роздано, ніч наближається.")
@@ -82,7 +89,6 @@ async def on_update(u):
         except Exception as e: print("tg error:", e)
 
 async def run():
-    """Запуск: вебхук, якщо є публічна адреса (Render), інакше long polling."""
     global client
     if not TOKEN: return
     import httpx
