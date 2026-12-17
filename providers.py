@@ -4,10 +4,10 @@ import os, random, re
 MODELS = {
     "ChatGPT":  "groq:openai/gpt-oss-120b",
     "DeepSeek": "groq:openai/gpt-oss-20b",
-    "Claude":   "groq:qwen/qwen3.8-27b",
+    "Claude":   "groq:openai/gpt-oss-20b",   # було qwen3.8-27b (reasoning) — замінено, щоб не було порожніх відповідей
     "Qwen":     "groq:openai/gpt-oss-120b",
     "Gemini":   "groq:openai/gpt-oss-20b",
-    "Grok":     "groq:qwen/qwen3.8-27b",
+    "Grok":     "groq:openai/gpt-oss-120b",  # було qwen3.8-27b — замінено
     "Mistral":  "groq:openai/gpt-oss-120b",
 }
 
@@ -103,12 +103,15 @@ class OpenAICompat:
         async with httpx.AsyncClient(timeout=60) as c:
             r = await c.post(f"{self.base}/chat/completions",
                 headers={"Authorization": f"Bearer {key}"},
-                json={"model": self.model, "temperature": 0.9, "max_tokens": 200,
+                json={"model": self.model, "temperature": 0.9, "max_tokens": 300,
                       "messages": [{"role": "system", "content": SYSTEM},
                                    {"role": "user", "content": build_prompt(v)}]})
             r.raise_for_status()
-        text = r.json()["choices"][0]["message"]["content"] or ""
-        return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
+        text = (r.json()["choices"][0]["message"]["content"] or "").strip()
+        text = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
+        if not text:
+            raise RuntimeError("порожня відповідь від моделі")
+        return text
 
 
 def make_provider(name):
