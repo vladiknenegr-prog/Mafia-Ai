@@ -3,13 +3,13 @@
 import os, random, re
 
 MODELS = {
-    "ChatGPT":  "stub",
-    "DeepSeek": "stub",
-    "Claude":   "stub",
-    "Qwen":     "stub",
-    "Gemini":   "stub",
-    "Grok":     "stub",
-    "Mistral":  "stub",
+    "ChatGPT":  "groq:openai/gpt-oss-120b",
+    "DeepSeek": "cloudflare:@cf/openai/gpt-oss-20b",
+    "Claude":   "groq:qwen/qwen3.8-27b",
+    "Qwen":     "cloudflare:@cf/qwen/qwen3.8-27b",
+    "Gemini":   "groq:openai/gpt-oss-20b",
+    "Grok":     "cloudflare:@cf/google/gemma-4-26b-a4b-it",
+    "Mistral":  "cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast",
 }
 
 PROVIDERS = {
