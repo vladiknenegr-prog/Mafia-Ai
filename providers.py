@@ -1,13 +1,13 @@
-"""Гравці-моделі. 7 гравців — 7 Groq-ключів, по одному на кожного."""
-import os, random, re
+"""Гравці-моделі. 7 гравців — 7 Groq-ключів, по одному на кожного. Ліміт: 60 слів."""
+import os, random, re, asyncio
 
 MODELS = {
     "ChatGPT":  "groq:openai/gpt-oss-120b",
     "DeepSeek": "groq:openai/gpt-oss-20b",
-    "Claude":   "groq:openai/gpt-oss-20b",   # було qwen3.8-27b (reasoning) — замінено, щоб не було порожніх відповідей
+    "Claude":   "groq:openai/gpt-oss-20b",
     "Qwen":     "groq:openai/gpt-oss-120b",
     "Gemini":   "groq:openai/gpt-oss-20b",
-    "Grok":     "groq:openai/gpt-oss-120b",  # було qwen3.8-27b — замінено
+    "Grok":     "groq:openai/gpt-oss-120b",
     "Mistral":  "groq:openai/gpt-oss-120b",
 }
 
@@ -23,8 +23,7 @@ SYSTEM = """Ти береш участь у грі «Мафія» з шість�
 Мирні перемагають, коли вся мафія вибула; мафія — коли її стільки ж, скільки мирних.
 
 Економія токенів:
-- До 30 слів за хід.
-- 1–3 короткі речення.
+- До 60 слів за хід.
 - Не повторюй інформацію.
 - Не пиши зайвих повідомлень.
 - Не пояснюй внутрішні міркування.
@@ -100,18 +99,31 @@ class OpenAICompat:
         key = os.getenv(self.env_key)
         if not key:
             raise RuntimeError(f"немає {self.env_key} для {self.player}")
-        async with httpx.AsyncClient(timeout=60) as c:
-            r = await c.post(f"{self.base}/chat/completions",
-                headers={"Authorization": f"Bearer {key}"},
-                json={"model": self.model, "temperature": 0.9, "max_tokens": 300,
-                      "messages": [{"role": "system", "content": SYSTEM},
-                                   {"role": "user", "content": build_prompt(v)}]})
-            r.raise_for_status()
-        text = (r.json()["choices"][0]["message"]["content"] or "").strip()
-        text = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
-        if not text:
-            raise RuntimeError("порожня відповідь від моделі")
-        return text
+
+        last_err = None
+        for attempt in range(3):
+            async with httpx.AsyncClient(timeout=120) as c:
+                r = await c.post(f"{self.base}/chat/completions",
+                    headers={"Authorization": f"Bearer {key}"},
+                    json={"model": self.model, "temperature": 0.9,
+                          "messages": [{"role": "system", "content": SYSTEM},
+                                       {"role": "user", "content": build_prompt(v)}]})
+                if r.status_code != 200:
+                    last_err = f"HTTP {r.status_code}: {r.text[:120]}"
+                    await asyncio.sleep(2)
+                    continue
+                data = r.json()
+            choices = data.get("choices") or []
+            text = ""
+            if choices:
+                text = (choices[0].get("message", {}).get("content") or "").strip()
+            text = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
+            if text:
+                return text
+            last_err = "порожня відповідь"
+            await asyncio.sleep(2)
+
+        raise RuntimeError(last_err or "порожня відповідь")
 
 
 def make_provider(name):
