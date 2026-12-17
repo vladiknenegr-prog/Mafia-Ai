@@ -80,16 +80,43 @@ class Game:
             self.phase = "Ніч"
             self.emit("sys", f"Настає ніч {self.day}. Місто засинає.")
             yield
+
+            # ===== ЧАТ МАФІЇ: обговорення жертви =====
             targets = [n for n in self.alive_list() if self.role[n] not in MAF]
             mafia = sorted(self.by_role(*MAF), key=lambda n: self.role[n] == DON)  # Дон останній
             kill = None
-            for m in mafia:
-                if not targets:
-                    break
-                note = f"Напарник пропонує вбити: {kill}. Остаточне рішення за Доном." if kill and self.role[m] == DON else None
-                kill = await self.ask(m, "mafia_kill", targets, note=note)
-                self.emit("night", f"{m} ({self.role[m]}) обирає жертву: {kill}.", secret=True)
+
+            if len(mafia) > 1 and targets:
+                self.emit("night", f"🌑 Мафіозний чат: {', '.join(mafia)} обговорюють, кого вбити.", secret=True)
                 yield
+                # Кожен мафіозний гравець висловлює пропозицію
+                proposals = []
+                for m in mafia:
+                    note = ("Це мафіозний чат. Запропонуй жертву та коротко поясни чому. "
+                            f"Напарник: {', '.join(p for p in mafia if p != m)}.")
+                    prop = await self.ask(m, "mafia_kill", targets, words=25, note=note)
+                    proposals.append((m, prop))
+                    self.emit("night", f"💬 {m}: пропонує вбити {prop}.", secret=True)
+                    yield
+
+                # Дон бачить усі пропозиції й вирішує остаточно
+                don = next((m for m in mafia if self.role[m] == DON), mafia[-1])
+                props_text = "; ".join(f"{m} → {p}" for m, p in proposals if m != don)
+                note = (f"Це мафіозний чат. Пропозиції напарників: {props_text or 'немає'}. "
+                        "Обери остаточну жертву.")
+                kill = await self.ask(don, "mafia_kill", targets, note=note)
+                self.emit("night", f"☠️ Дон {don} вирішує: вбити {kill}.", secret=True)
+                yield
+            else:
+                # Один мафія або Дон — просто обирає
+                for m in mafia:
+                    if not targets:
+                        break
+                    kill = await self.ask(m, "mafia_kill", targets)
+                    self.emit("night", f"🌙 {m} ({self.role[m]}) обирає жертву: {kill}.", secret=True)
+                    yield
+
+            # ===== КОМІСАР =====
             sh = self.by_role(SHERIFF)
             if sh:
                 s = sh[0]
@@ -100,15 +127,18 @@ class Game:
                     self.checked.add(t)
                     res = "МАФІЯ" if self.role[t] in MAF else "НЕ мафія"
                     self.private[s].append(f"Ніч {self.day}: ти перевірив {t} — {res}.")
-                    self.emit("night", f"Комісар {s} перевіряє {t}: {res}.", secret=True)
+                    self.emit("night", f"🔎 Комісар {s} перевіряє {t}: {res}.", secret=True)
                     yield
+
+            # ===== ЛІКАР =====
             dc = self.by_role(DOCTOR)
             saved = None
             if dc:
                 saved = await self.ask(dc[0], "heal", self.alive_list())
                 self.private[dc[0]].append(f"Ніч {self.day}: ти рятував {saved}.")
-                self.emit("night", f"Лікар {dc[0]} рятує {saved}.", secret=True)
+                self.emit("night", f"🩺 Лікар {dc[0]} рятує {saved}.", secret=True)
                 yield
+
             # --- РАНОК ---
             self.phase = "День"
             self.emit("sys", f"Настає день {self.day}.")
@@ -118,16 +148,19 @@ class Game:
                 self.emit("sys", "Цієї ночі ніхто не загинув.")
             yield
             if self.check_win(): return
+
             # --- ВИСТУПИ ---
             self.phase = "Виступи"
             for n in self.alive_list():
-                t = await self.ask(n, "speech", words=80)
+                t = await self.ask(n, "speech", words=30)
                 self.emit("speech", t, who=n); yield
+
             # --- ДИСКУСІЯ ---
             self.phase = "Дискусія"
             for n in self.alive_list():
-                t = await self.ask(n, "discussion", words=50)
+                t = await self.ask(n, "discussion", words=30)
                 self.emit("discuss", t, who=n); yield
+
             # --- ГОЛОСУВАННЯ ---
             self.phase = "Голосування"
             cands = self.alive_list()
