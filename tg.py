@@ -64,7 +64,7 @@ async def handle(msg):
         return await say(cid, "Керувати грою може лише власник бота.")
     s = chats.get(cid)
     if cmd == "/new":
-        reveal = True  # ролі та нічні дії видно ЗАВЖДИ
+        reveal = True
         if s and s.get("task"): s["task"].cancel()
         s = chats[cid] = dict(game=Game(), paused=False, reveal=reveal,
                               sent=0, lock=asyncio.Lock())
