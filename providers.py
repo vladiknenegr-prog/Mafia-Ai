@@ -1,22 +1,18 @@
-"""Гравці-моделі. Кожен гравець має власний API-ключ у змінних середовища."""
+"""Гравці-моделі. 7 гравців — 7 Groq-ключів, по одному на кожного."""
 import os, random, re
 
 MODELS = {
     "ChatGPT":  "groq:openai/gpt-oss-120b",
     "DeepSeek": "groq:openai/gpt-oss-20b",
     "Claude":   "groq:qwen/qwen3.8-27b",
-    "Qwen":     "cloudflare:@cf/openai/gpt-oss-20b",
-    "Gemini":   "cloudflare:@cf/google/gemma-4-26b-a4b-it",
-    "Grok":     "cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast",
-    "Mistral":  "openrouter:openai/gpt-oss-20b:free",
+    "Qwen":     "groq:openai/gpt-oss-120b",
+    "Gemini":   "groq:openai/gpt-oss-20b",
+    "Grok":     "groq:qwen/qwen3.8-27b",
+    "Mistral":  "groq:openai/gpt-oss-120b",
 }
 
 PROVIDER_BASE = {
-    "groq":       "https://api.groq.com/openai/v1",
-    "openrouter": "https://openrouter.ai/api/v1",
-    "nvidia":     "https://integrate.api.nvidia.com/v1",
-    "mistral":    "https://api.mistral.ai/v1",
-    "gemini":     "https://generativelanguage.googleapis.com/v1beta/openai",
+    "groq": "https://api.groq.com/openai/v1",
 }
 
 SYSTEM = """Ти граєш у настільну гру «Мафія» з шістьма іншими ШІ. Склад: 2 мафії (одна — Дон), комісар, лікар, 3 мирні.
@@ -97,44 +93,11 @@ class OpenAICompat:
         return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
 
 
-class CloudflareAI:
-    def __init__(self, model, player):
-        self.model, self.player = model, player
-        self.token_env = f"CLOUDFLARE_API_TOKEN_{player.upper()}"
-        self.account_env = f"CLOUDFLARE_ACCOUNT_ID_{player.upper()}"
-
-    async def respond(self, v):
-        import httpx
-        token = os.getenv(self.token_env) or os.getenv("CLOUDFLARE_API_TOKEN")
-        account = os.getenv(self.account_env) or os.getenv("CLOUDFLARE_ACCOUNT_ID")
-        if not token:
-            raise RuntimeError(f"немає {self.token_env} для {self.player}")
-        if not account:
-            raise RuntimeError(f"немає {self.account_env} для {self.player}")
-        base = f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1"
-        async with httpx.AsyncClient(timeout=60) as c:
-            r = await c.post(f"{base}/chat/completions",
-                headers={"Authorization": f"Bearer {token}"},
-                json={"model": self.model, "temperature": 0.9, "max_tokens": 500,
-                      "messages": [{"role": "system", "content": SYSTEM},
-                                   {"role": "user", "content": build_prompt(v)}]})
-            r.raise_for_status()
-        text = r.json()["choices"][0]["message"]["content"] or ""
-        return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
-
-
 def make_provider(name):
     spec = MODELS[name]
     if spec == "stub":
         return StubBot()
     prov, model = spec.split(":", 1)
-    if prov == "cloudflare":
-        return CloudflareAI(model, name)
-    base = PROVIDER_BASE.get(prov)
-    if not base:
-        raise RuntimeError(f"невідомий провайдер: {prov}")
-    env_key = f"{prov.upper()}_API_KEY_{name.upper()}"
+    base = PROVIDER_BASE[prov]
+    env_key = f"GROQ_API_KEY_{name.upper()}"
     return OpenAICompat(base, env_key, model, name)
-
-# --- DEBUG ---
-print("ENV CHECK:", [k for k in os.environ if k.startswith(("CLOUDFLARE_", "GROQ_", "OPENROUTER_"))])
