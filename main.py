@@ -8,7 +8,12 @@ from game import Game
 import tg
 
 BASE = Path(__file__).parent
-S = {"paused": False, "delay": float(os.getenv("MAFIA_DELAY", "3"))}  # пауза між запитами, сек
+
+def _float_env(name, default):
+    try: return float(os.getenv(name, str(default)))
+    except (ValueError, TypeError): return default
+
+S = {"paused": False, "delay": _float_env("MAFIA_DELAY", 3)}
 lock = asyncio.Lock()
 game = Game()
 
@@ -17,14 +22,20 @@ async def autoplay():
         await asyncio.sleep(0.5)
         if S["paused"] or game.winner: continue
         async with lock:
-            await game.step()
+            try:
+                await game.step()
+            except Exception as e:
+                print("autoplay error:", e)
         await asyncio.sleep(S["delay"])
 
 @asynccontextmanager
 async def lifespan(app):
     ts = [asyncio.create_task(autoplay()), asyncio.create_task(tg.run())]
     yield
-    for t in ts: t.cancel()
+    for t in ts:
+        t.cancel()
+        try: await t
+        except asyncio.CancelledError: pass
 
 app = FastAPI(lifespan=lifespan)
 if (BASE / "static").exists():
