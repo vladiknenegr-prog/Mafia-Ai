@@ -83,13 +83,17 @@ class StubBot:
 
 
 class OpenAICompat:
-    def __init__(self, provider, model):
-        self.base, self.env = PROVIDERS[provider]; self.model = model
+    def __init__(self, base, env_key, model, player_name):
+        self.base = base
+        self.env_key = env_key
+        self.model = model
+        self.player_name = player_name
 
     async def respond(self, v):
         import httpx
-        key = os.getenv(self.env)
-        if not key: raise RuntimeError(f"немає {self.env}")
+        key = os.getenv(self.env_key)
+        if not key:
+            raise RuntimeError(f"немає {self.env_key} для {self.player_name}")
         async with httpx.AsyncClient(timeout=60) as c:
             r = await c.post(f"{self.base}/chat/completions",
                 headers={"Authorization": f"Bearer {key}"},
@@ -101,8 +105,52 @@ class OpenAICompat:
         return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
 
 
+class CloudflareAI:
+    def __init__(self, model, player_name):
+        self.model = model
+        self.player_name = player_name
+        self.account = os.getenv("CLOUDFLARE_ACCOUNT_ID")
+        self.token_env = f"CLOUDFLARE_API_TOKEN_{player_name.upper()}"
+
+    async def respond(self, v):
+        import httpx
+        token = os.getenv(self.token_env) or os.getenv("CLOUDFLARE_API_TOKEN")
+        if not token:
+            raise RuntimeError(f"немає {self.token_env} для {self.player_name}")
+        base = f"https://api.cloudflare.com/client/v4/accounts/{self.account}/ai/v1"
+        async with httpx.AsyncClient(timeout=60) as c:
+            r = await c.post(f"{base}/chat/completions",
+                headers={"Authorization": f"Bearer {token}"},
+                json={"model": self.model, "temperature": 0.9, "max_tokens": 500,
+                      "messages": [{"role": "system", "content": SYSTEM},
+                                   {"role": "user", "content": build_prompt(v)}]})
+            r.raise_for_status()
+        text = r.json()["choices"][0]["message"]["content"] or ""
+        return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
+
+
+PROVIDER_BASE = {
+    "groq":       "https://api.groq.com/openai/v1",
+    "openrouter": "https://openrouter.ai/api/v1",
+    "nvidia":     "https://integrate.api.nvidia.com/v1",
+    "mistral":    "https://api.mistral.ai/v1",
+    "gemini":     "https://generativelanguage.googleapis.com/v1beta/openai",
+}
+
+
 def make_provider(name):
     spec = MODELS[name]
-    if spec == "stub": return StubBot()
+    if spec == "stub":
+        return StubBot()
     prov, model = spec.split(":", 1)
-    return OpenAICompat(prov, model)
+
+    if prov == "cloudflare":
+        return CloudflareAI(model, name)
+
+    base = PROVIDER_BASE.get(prov)
+    if not base:
+        raise RuntimeError(f"невідомий провайдер: {prov}")
+
+    # ключ на гравця: GROQ_API_KEY_CHATGPT; fallback на спільний GROQ_API_KEY
+    env_key = f"{prov.upper()}_API_KEY_{name.upper()}"
+    return OpenAICompat(base, env_key, model, name)
