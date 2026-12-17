@@ -1,7 +1,6 @@
 """Гравці-моделі. Кожен гравець має власний API-ключ у змінних середовища."""
 import os, random, re
 
-# ====== МОДЕЛІ (по одній на гравця) ======
 MODELS = {
     "ChatGPT":  "groq:openai/gpt-oss-120b",
     "DeepSeek": "groq:openai/gpt-oss-20b",
@@ -12,7 +11,6 @@ MODELS = {
     "Mistral":  "openrouter:openai/gpt-oss-20b:free",
 }
 
-# ====== БАЗОВІ URL ПРОВАЙДЕРІВ ======
 PROVIDER_BASE = {
     "groq":       "https://api.groq.com/openai/v1",
     "openrouter": "https://openrouter.ai/api/v1",
@@ -102,17 +100,18 @@ class OpenAICompat:
 class CloudflareAI:
     def __init__(self, model, player):
         self.model, self.player = model, player
-        self.account = os.getenv("CLOUDFLARE_ACCOUNT_ID")
-        self.env_key = f"CLOUDFLARE_API_TOKEN_{player.upper()}"
+        self.token_env = f"CLOUDFLARE_API_TOKEN_{player.upper()}"
+        self.account_env = f"CLOUDFLARE_ACCOUNT_ID_{player.upper()}"
 
     async def respond(self, v):
         import httpx
-        token = os.getenv(self.env_key)
+        token = os.getenv(self.token_env) or os.getenv("CLOUDFLARE_API_TOKEN")
+        account = os.getenv(self.account_env) or os.getenv("CLOUDFLARE_ACCOUNT_ID")
         if not token:
-            raise RuntimeError(f"немає {self.env_key} для {self.player}")
-        if not self.account:
-            raise RuntimeError("немає CLOUDFLARE_ACCOUNT_ID")
-        base = f"https://api.cloudflare.com/client/v4/accounts/{self.account}/ai/v1"
+            raise RuntimeError(f"немає {self.token_env} для {self.player}")
+        if not account:
+            raise RuntimeError(f"немає {self.account_env} для {self.player}")
+        base = f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1"
         async with httpx.AsyncClient(timeout=60) as c:
             r = await c.post(f"{base}/chat/completions",
                 headers={"Authorization": f"Bearer {token}"},
@@ -136,3 +135,6 @@ def make_provider(name):
         raise RuntimeError(f"невідомий провайдер: {prov}")
     env_key = f"{prov.upper()}_API_KEY_{name.upper()}"
     return OpenAICompat(base, env_key, model, name)
+
+# --- DEBUG ---
+print("ENV CHECK:", [k for k in os.environ if k.startswith(("CLOUDFLARE_", "GROQ_", "OPENROUTER_"))])
